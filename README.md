@@ -262,19 +262,18 @@ smartAutos/
 │       ├── routes/        Route definitions
 │       ├── services/      API client
 │       └── utils/         Formatting, validation, advisor rules
-├── backend/
-│   ├── src/
-│   │   ├── config/        Environment and database
-│   │   ├── models/        Mongoose schemas
-│   │   ├── modules/       Routes, one file per area
-│   │   ├── middleware/    Sessions, validation and errors
-│   │   ├── services/      Email, notifications, alerts, matching, audit
-│   │   └── jobs/          Part request expiry
-│   ├── scripts/           Database seed
-│   ├── seed/              Demo data
-│   ├── tests/             API tests
-│   └── uploads/           Listing photos
-└── docs/                  Planning documents
+└── backend/
+    ├── src/
+    │   ├── config/        Environment and database
+    │   ├── models/        Mongoose schemas
+    │   ├── modules/       Routes, one file per area
+    │   ├── middleware/    Sessions, validation and errors
+    │   ├── services/      Email, notifications, alerts, matching, audit
+    │   └── jobs/          Part request expiry
+    ├── scripts/           Database seed
+    ├── seed/              Demo data
+    ├── tests/             API tests
+    └── uploads/           Listing photos
 ```
 
 ## Security
