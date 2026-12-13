@@ -160,3 +160,73 @@ describe('listings', () => {
     assert.equal(res.body.listing.status, 'Held for review');
   });
 });
+
+describe('wishlist alerts', () => {
+  let seller;
+  let buyer;
+  let admin;
+
+  before(async () => {
+    [seller, buyer, admin] = await Promise.all(['seller', 'buyer', 'admin'].map((who) => signIn(`${who}@smartautos.demo`)));
+  });
+
+  /** A published listing the buyer has wishlisted, with shortcuts for what happens to it next. */
+  async function wishedListing(overrides = {}) {
+    const form = {
+      title: 'Alert test wiper blades',
+      category: 'Brakes',
+      brand: 'Toyota',
+      condition: 'New',
+      price: 5000,
+      stock: 1,
+      images: [{ id: 'img-alert-test', url: '/images/alert-test.png' }],
+      ...overrides,
+    };
+    const listing = await mongoose.model('Listing').create({ ...form, sellerId: 'usr-seller-1', status: 'Published' });
+    const id = listing.id;
+    assert.equal((await buyer('POST', '/wishlist/toggle', { listingId: id })).status, 201);
+    return {
+      id,
+      edit: (changes) => seller('PATCH', `/listings/${id}`, { ...form, ...changes }),
+      approve: () => admin('POST', `/admin/listings/${id}/moderate`, { decision: 'Approve', reason: 'Checked by the test' }),
+      alerts: (title) => mongoose.model('Notification').countDocuments({ title, link: `/products/${id}` }),
+    };
+  }
+
+  test('a price drop held for review is announced once, when approved', async () => {
+    const { edit, approve, alerts } = await wishedListing();
+    const held = await edit({ price: 4000 });
+    assert.equal(held.body.listing?.status, 'Held for review', JSON.stringify(held.body));
+    assert.equal(await alerts('Price Drop Alert'), 0, 'buyers cannot see the new price yet');
+    assert.equal((await approve()).status, 200);
+    assert.equal(await alerts('Price Drop Alert'), 1);
+
+    // Being held again without a further price cut is not news.
+    await edit({ price: 4000, title: 'Alert test wiper blades, renamed' });
+    await approve();
+    assert.equal(await alerts('Price Drop Alert'), 1);
+  });
+
+  test('stock added while paused is announced on reactivation', async () => {
+    const { id, edit, alerts } = await wishedListing({ stock: 0 });
+    assert.equal((await seller('POST', `/listings/${id}/pause`)).status, 200);
+    const restocked = await edit({ stock: 4 });
+    assert.equal(restocked.body.listing?.status, 'Paused', JSON.stringify(restocked.body));
+    assert.equal(await alerts('Back in Stock'), 0);
+    assert.equal((await seller('POST', `/listings/${id}/reactivate`)).status, 200);
+    assert.equal(await alerts('Back in Stock'), 1);
+  });
+
+  test('cancelling the order for the last unit announces it is back', async () => {
+    const { id, alerts } = await wishedListing();
+    const other = await signIn('dual@smartautos.demo');
+    const order = await other('POST', '/orders', {
+      items: [{ listingId: id, quantity: 1, priceSnapshot: 5000 }],
+      paymentMethod: 'Cash on Delivery',
+      deliveryAddress: address,
+    });
+    assert.equal(order.status, 201, JSON.stringify(order.body));
+    assert.equal((await other('PATCH', `/orders/${order.body.orders[0].id}/status`, { status: 'Cancelled' })).status, 200);
+    assert.equal(await alerts('Back in Stock'), 1);
+  });
+});

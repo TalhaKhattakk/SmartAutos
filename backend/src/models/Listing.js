@@ -29,6 +29,8 @@ const schema = createSchema('lst', {
   status: { type: String, enum: LISTING_STATUSES, default: 'Draft', index: true },
   featured: { type: Boolean, default: false },
   moderationFeedback: { type: mongoose.Schema.Types.Mixed, default: null },
+  // Price and stock buyers last saw, kept only while the listing is off sale, for wishlist alerts.
+  lastLive: { type: new mongoose.Schema({ price: Number, stock: Number }, { _id: false }), default: undefined },
 }, { minimize: false });
 schema.index({ status: 1, category: 1, price: 1 });
 schema.set('toJSON', {
@@ -36,6 +38,7 @@ schema.set('toJSON', {
   transform: (_doc, ret) => {
     ret.id = ret._id;
     delete ret._id;
+    delete ret.lastLive;
     return ret;
   },
 });

@@ -90,10 +90,8 @@ router.post(
       message: `Your listing "${listing.title}" was marked "${listing.status}". Reason: ${reason}`,
       link: `/seller/listings/${listing._id}`,
     });
-    if (listing.status === 'Published' && before.status !== 'Published') {
-      await sendListingAlerts(before, listing);
-      await matchNewListing(listing);
-    }
+    await sendListingAlerts(before, listing);
+    if (listing.status === 'Published' && before.status !== 'Published') await matchNewListing(listing);
     res.json({ ok: true });
   })
 );

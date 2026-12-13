@@ -260,9 +260,11 @@ router.post(
     if (!rule.from.includes(listing.status)) {
       throw conflict(`A listing that is "${listing.status}" cannot be ${req.params.action}d.`, 'INVALID_TRANSITION');
     }
+    const before = { price: listing.price, stock: listing.stock, status: listing.status };
     listing.status = rule.to;
     await listing.save();
     if (req.params.action === 'resubmit') await queueForReview(listing, ['Resubmitted by the seller for review.']);
+    await sendListingAlerts(before, listing);
     res.json({ ok: true, listing });
   })
 );

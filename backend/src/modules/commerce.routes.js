@@ -193,7 +193,7 @@ router.patch(
       if (status === 'Cancelled') {
         for (const item of order.items) {
           const listing = await Listing.findByIdAndUpdate(item.listingId, { $inc: { stock: item.quantity } }, { session, returnDocument: 'after' });
-          if (listing) changes.push([{ price: listing.price, stock: listing.stock - item.quantity }, listing]);
+          if (listing) changes.push([{ price: listing.price, stock: listing.stock - item.quantity, status: listing.status }, listing]);
         }
       }
       return changes;
