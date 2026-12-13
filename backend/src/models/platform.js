@@ -13,7 +13,7 @@ export const Notification = mongoose.model(
   })
 );
 
-/** Listings waiting for a human decision. Automatic fraud scoring will add to the same queue later. */
+/** Listings waiting for a human decision, added by the fraud check or by resubmission. */
 export const ReviewFlag = mongoose.model(
   'ReviewFlag',
   createSchema('ff', {
@@ -47,3 +47,15 @@ auditSchema.pre('save', function onSave() {
   if (!this.isNew) refuse();
 });
 export const AuditLog = mongoose.model('AuditLog', auditSchema);
+
+/** Requests to the AI services and their results, kept for review. */
+export const AiLog = mongoose.model(
+  'AiLog',
+  createSchema('ail', {
+    service: { type: String, required: true, index: true },
+    subjectId: String,
+    input: mongoose.Schema.Types.Mixed,
+    result: mongoose.Schema.Types.Mixed,
+    ms: Number,
+  })
+);

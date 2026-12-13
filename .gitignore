@@ -7,3 +7,5 @@ dist
 .vite
 .claude/
 docs/
+.venv/
+__pycache__/

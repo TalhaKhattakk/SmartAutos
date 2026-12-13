@@ -11,6 +11,7 @@ import { audit } from '../services/audit.js';
 import { matchNewListing } from '../services/matching.js';
 import { notify } from '../services/notify.js';
 import { badRequest, conflict, notFound } from '../utils/errors.js';
+import { aiHealth } from '../services/aiClient.js';
 
 /** Administration. Every change here is written to the audit log. */
 const router = Router();
@@ -58,6 +59,13 @@ router.patch(
       link: '/account/profile',
     });
     res.json({ ok: true });
+  })
+);
+
+router.get(
+  '/ai-health',
+  wrap(async (_req, res) => {
+    res.json(await aiHealth());
   })
 );
 

@@ -13,6 +13,7 @@ import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js';
 import { limiter, parse, wrap } from '../middleware/http.js';
 import { sendListingAlerts } from '../services/alerts.js';
 import { matchNewListing } from '../services/matching.js';
+import { screenListing } from '../services/screening.js';
 import { badRequest, conflict, forbidden, notFound } from '../utils/errors.js';
 
 const router = Router();
@@ -82,21 +83,36 @@ const listingSchema = z.object({
   isDraft: z.boolean().default(false),
 });
 
+// A change to any of these means the listing is screened for fraud again.
 const contentKey = (l) =>
-  JSON.stringify([l.title, l.category, l.brand, l.condition, l.description || '', Array.from(l.images || [], (i) => i.url)]);
+  JSON.stringify([l.title, l.category, l.brand, l.condition, l.price, l.description || '', Array.from(l.images || [], (i) => i.url)]);
 
-/** Decides what a submitted listing becomes while automatic fraud scoring is not available. */
-function submittedStatus(existing, data) {
-  if (existing && ['Published', 'Paused'].includes(existing.status) && contentKey(existing) === contentKey(data)) {
-    return existing.status; // price, stock and fitment edits stay live
+const needsScreening = (existing, data) =>
+  !existing || !['Published', 'Paused'].includes(existing.status) || contentKey(existing) !== contentKey(data);
+
+/**
+ * Status and review-queue entry for a submitted listing (BR-7, BR-19): low risk is published,
+ * medium risk is published and queued, high risk or a failed check is held for an administrator.
+ */
+async function screenedStatus(existing, listing) {
+  const screening = await screenListing(listing);
+  const live = existing?.status === 'Paused' ? 'Paused' : 'Published';
+  const moderated = ['Reject', 'Request Changes', 'Remove'].includes(existing?.moderationFeedback?.decision);
+
+  if (!screening) {
+    return { status: 'Held for review', riskLevel: 'Unscored', reasons: ['The fraud check could not run, so this needs a manual review.'] };
   }
-  if (['Reject', 'Request Changes', 'Remove'].includes(existing?.moderationFeedback?.decision)) return 'Held for review';
-  return env.newListingPolicy === 'publish' ? 'Published' : 'Held for review';
+  const { riskLevel, reasons } = screening;
+  if (moderated || env.newListingPolicy === 'hold') {
+    return { status: 'Held for review', riskLevel, reasons: reasons.length ? reasons : ['Waiting for an administrator to approve it.'] };
+  }
+  if (riskLevel === 'High') return { status: 'Held for review', riskLevel, reasons };
+  return { status: live, riskLevel, reasons };
 }
 
-async function queueForReview(listing, reason) {
+async function queueForReview(listing, reasons, riskLevel = 'Unscored') {
   const flag = (await ReviewFlag.findOne({ listingId: listing._id })) || new ReviewFlag({ listingId: listing._id });
-  flag.set({ reviewStatus: 'Pending', reasons: [reason] });
+  flag.set({ reviewStatus: 'Pending', reasons, riskLevel });
   await flag.save();
 }
 
@@ -119,16 +135,29 @@ async function saveListing(req, res, existing) {
   }
   if (!data.isDraft && data.price <= 0) throw badRequest('Selling price must be greater than PKR 0.');
   const { isDraft, ...fields } = data;
-  const status = isDraft ? 'Draft' : submittedStatus(existing, data);
   const before = existing ? { price: existing.price, stock: existing.stock, status: existing.status } : null;
+  const screen = !isDraft && needsScreening(existing, data);
 
   const listing = existing || new Listing({ sellerId: req.user._id });
-  listing.set({ ...fields, status });
+  const hashes = new Map(Array.from(existing?.images || [], (i) => [i.url, i.hash]));
+  listing.set({ ...fields, images: fields.images.map((i) => ({ ...i, hash: hashes.get(i.url) })) });
+
+  let outcome = null;
+  if (isDraft) listing.status = 'Draft';
+  else if (screen) {
+    outcome = await screenedStatus(existing && { status: before.status, moderationFeedback: existing.moderationFeedback }, listing);
+    listing.status = outcome.status;
+  }
   await listing.save();
 
-  if (status === 'Held for review' && before?.status !== 'Held for review') {
-    await queueForReview(listing, 'Awaiting manual review. Automatic fraud detection is coming soon.');
+  if (outcome) {
+    if (outcome.status === 'Held for review' || outcome.riskLevel !== 'Low') {
+      await queueForReview(listing, outcome.reasons, outcome.riskLevel);
+    } else {
+      await ReviewFlag.updateMany({ listingId: listing._id, reviewStatus: 'Pending' }, { reviewStatus: 'Cleared' });
+    }
   }
+  const status = listing.status;
   if (before) await sendListingAlerts(before, listing);
   if (status === 'Published' && before?.status !== 'Published') await matchNewListing(listing);
   res.status(existing ? 200 : 201).json({ ok: true, listing });
@@ -233,7 +262,7 @@ router.post(
     }
     listing.status = rule.to;
     await listing.save();
-    if (req.params.action === 'resubmit') await queueForReview(listing, 'Resubmitted by the seller for review.');
+    if (req.params.action === 'resubmit') await queueForReview(listing, ['Resubmitted by the seller for review.']);
     res.json({ ok: true, listing });
   })
 );

@@ -45,7 +45,8 @@ export function errorHandler(err, _req, res, _next) {
   } else if (err.type === 'entity.too.large') {
     [status, code, message] = [413, 'TOO_LARGE', 'The request is too large.'];
   }
-  if (!status || status >= 500) {
+  // Errors raised on purpose (such as an AI service being down) keep their own status and message.
+  if (!(err instanceof ApiError) && (!status || status >= 500)) {
     console.error(err);
     [status, code, message, details] = [500, 'SERVER_ERROR', 'Server error occurred. Please try again later.', null];
   }

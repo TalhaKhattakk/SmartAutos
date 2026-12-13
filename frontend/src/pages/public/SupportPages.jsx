@@ -12,16 +12,16 @@ export function AboutPage() {
         <div className="card-surface space-y-6 p-6 sm:p-8">
           <h1 className="text-2xl font-bold text-[#243447]">About SmartAutos</h1>
           <p className="text-sm leading-relaxed text-[#64748B]">
-            SmartAutos is an AI-assisted automotive spare parts e-commerce marketplace designed for Pakistan&apos;s car owners, mechanics, and spare parts dealers. It combines conventional e-commerce workflows (search, cart, checkout, order lifecycle, and reviews) with eight smart features. Part request matching and wishlist alerts work today; the six AI services are coming soon.
+            SmartAutos is an AI-assisted automotive spare parts e-commerce marketplace designed for Pakistan&apos;s car owners, mechanics, and spare parts dealers. It combines conventional e-commerce workflows (search, cart, checkout, order lifecycle, and reviews) with eight smart features. Part request matching and wishlist alerts work today; rule-based compatibility and fraud checks work today, and the other AI services are coming soon.
           </p>
 
           <section id="ai-limitations" className="rounded-[12px] border border-amber-200 bg-amber-50/70 p-5">
             <div className="flex items-start gap-3">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
               <div className="space-y-2 text-xs leading-relaxed text-[#243447]">
-                <h2 className="text-sm font-bold">AI Features (Coming Soon) &amp; Limitations</h2>
+                <h2 className="text-sm font-bold">Automated Checks, AI Features &amp; Limitations</h2>
                 <p>
-                  • <strong>Advisory Results:</strong> Compatibility checks, condition grades, price suggestions, fraud risk levels, comparison summaries, and maintenance advice are strictly advisory and labelled AI-estimated.
+                  • <strong>Advisory Results:</strong> Compatibility checks, condition grades, price suggestions, fraud risk levels, comparison summaries, and maintenance advice are strictly advisory. Compatibility and fraud checks currently use fixed rules; several other features are not built yet.
                 </p>
                 <p>
                   • <strong>Visible Surface Analysis Only:</strong> Condition analysis inspects uploaded photos for visible rust, scratches, dents, and cracks; it cannot detect internal mechanical or electrical defects.
@@ -44,8 +44,8 @@ export function AboutPage() {
 export function HelpPage() {
   const faqs = [
     {
-      q: 'How does the AI Compatibility Checker work?',
-      a: 'It is coming soon. Until then, listings show the vehicles the seller declared. Once available, it will compare your selected vehicle (make, model, year, variant) from My Garage against fitment catalogue records and OEM/cross-reference part numbers. If no catalogue record exists, it will report Uncertain.',
+      q: 'How does the Compatibility Check work?',
+      a: 'On a product page, choose your vehicle or pick one from My Garage. It is compared with our fitment catalogue by part and OEM number, and the answer is Compatible, Not compatible or Uncertain. If the catalogue has no record, the answer is Uncertain.',
     },
     {
       q: 'Can one account both buy and sell spare parts?',

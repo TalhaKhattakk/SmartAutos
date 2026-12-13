@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Edit3, ShieldAlert, XCircle } from 'lucide-react';
 import { AdminLayout } from '../../layouts/AdminLayout';
 import { useApp } from '../../hooks/useApp';
-import { fraudExample } from '../../components/AiExamples';
+import { conditionExample } from '../../components/AiExamples';
 import { PartImage } from '../../components/PartImage';
 import { RiskIndicator, StatusBadge } from '../../components/Badges';
 import { ComingSoon } from '../../components/ComingSoon';
@@ -16,7 +16,7 @@ export function AdminModerationQueuePage() {
   const [statusFilter, setStatusFilter] = useState('Pending');
   const [sortRisk, setSortRisk] = useState('high-first');
 
-  const riskWeight = { High: 3, Medium: 2, Low: 1, Unknown: 2 };
+  const riskWeight = { High: 3, Medium: 2, Unscored: 2, Low: 1 };
 
   const queueItems = useMemo(() => {
     return fraudFlags
@@ -41,7 +41,7 @@ export function AdminModerationQueuePage() {
           <div>
             <h1 className="text-xl font-bold text-[#243447]">Moderation Queue</h1>
             <p className="mt-1 text-xs text-[#64748B]">
-              Review new, edited and resubmitted listings. Every decision is written to the audit log.
+              Review risky, edited and resubmitted listings. Every decision is written to the audit log.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -51,6 +51,7 @@ export function AdminModerationQueuePage() {
               <option value="Approve">Approved</option>
               <option value="Reject">Rejected</option>
               <option value="Request Changes">Changes Requested</option>
+              <option value="Cleared">Cleared by re-check</option>
             </select>
             <select value={sortRisk} onChange={(e) => setSortRisk(e.target.value)} className="input-field w-auto py-2 text-xs">
               <option value="high-first">Sort: Risk (High to Low)</option>
@@ -181,7 +182,10 @@ export function AdminModerationDetailPage() {
         </div>
 
         <div className="card-surface p-6">
-          <h2 className="text-base font-bold text-[#243447]">Review Notes (Admin Only)</h2>
+          <h2 className="text-base font-bold text-[#243447]">Fraud Check and Review Notes (Admin Only)</h2>
+          <p className="mt-1 text-xs text-[#64748B]">
+            Risk level comes from fixed rules on photos, wording and price. It is advisory: you make the decision.
+          </p>
           {flag ? (
             <ul className="mt-3 list-disc space-y-1 rounded-[10px] border border-amber-200 bg-amber-50 p-4 pl-8 text-xs text-amber-900">
               {flag.reasons.map((r, i) => <li key={i}>{r}</li>)}
@@ -204,10 +208,10 @@ export function AdminModerationDetailPage() {
           </div>
 
           <ComingSoon
-            title="AI Fraud & Condition Report"
-            description="Will check photos, description and price. For now, check these by hand before approving."
-            action="Run Fraud Check"
-            example={fraudExample}
+            title="AI Condition Report"
+            description="Will grade used parts from their photos. For now, check the photos by hand before approving."
+            action="View Condition Report"
+            example={conditionExample}
           />
         </div>
 

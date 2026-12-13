@@ -10,7 +10,7 @@ A web marketplace for new, used and refurbished car spare parts in Pakistan. Buy
 ## Contents
 
 - [Features](#features)
-- [AI features](#ai-features)
+- [Automated checks and AI features](#automated-checks-and-ai-features)
 - [Technology](#technology)
 - [Architecture](#architecture)
 - [Getting started](#getting-started)
@@ -55,19 +55,24 @@ A web marketplace for new, used and refurbished car spare parts in Pakistan. Buy
 
 One account can be both a buyer and a seller and switch between the two views.
 
-## AI features
+## Automated checks and AI features
 
-The AI features are **not implemented yet**. Their screens are in place: each button is labelled **"(not working yet)"**, and clicking it shows a sample layout marked **"Example only, not a real result"**.
+The **compatibility check** and **fraud check** work today. They run in a Python FastAPI service and use fixed rules, **not trained models**.
 
-| Planned feature | Where it appears | What works today |
+- **Compatibility:** matches the part and OEM numbers against the fitment catalogue, then compares make, model, year and variant. The answer is Compatible, Not compatible or Uncertain; a part with no catalogue record is always Uncertain.
+- **Fraud risk:** looks for photos copied from another seller, requests for off-platform payment and similar phrases, titles that contradict the chosen brand or category, and prices below half or above double those of similar listings. Low risk is published, medium risk is published and queued for review, high risk is held.
+
+The other features are **not built yet**. Their buttons are labelled **"(not working yet)"** and show a sample layout marked **"Example only, not a real result"**.
+
+| Feature | Where it appears | What works today |
 | --- | --- | --- |
-| Compatibility check | Product page | Seller-declared vehicle fitment |
+| Compatibility check | Product page, listing form | **Working** (rule-based) |
 | Used part condition analysis | Listing form, product page | Seller describes the condition |
 | Smart price estimate | Listing form | Seller enters the price |
-| Fake listing and fraud detection | Listing form, moderation | Administrator approval |
+| Fake listing and fraud detection | On submission, moderation | **Working** (rule-based) |
 | Car maintenance advisor | Car Problem Advisor | Keyword-based advice (not AI) |
 | Comparison summary | Compare page | Side-by-side attribute table |
-| AI service monitoring | Admin console | List of planned services |
+| AI service monitoring | Admin console | Live status of the two working checks |
 
 ## Technology
 
@@ -78,7 +83,8 @@ The AI features are **not implemented yet**. Their screens are in place: each bu
 | Database | MongoDB (Atlas or a local replica set) |
 | Authentication | JSON Web Tokens in HTTP-only cookies, bcrypt |
 | Files and email | Multer (image uploads), Nodemailer (SMTP) |
-| Testing | Node's built-in test runner |
+| AI service | Python, FastAPI, Pillow |
+| Testing | Node's built-in test runner, pytest |
 
 ## Architecture
 
@@ -86,6 +92,7 @@ The AI features are **not implemented yet**. Their screens are in place: each bu
 flowchart LR
     Browser["React app<br/>(port 5173)"] -->|"/api/v1 and /uploads"| API["Express API<br/>(port 5000)"]
     API --> DB[("MongoDB")]
+    API --> AI["AI service<br/>(port 8000)"]
     API --> Files["uploads/<br/>listing photos"]
     API -.->|optional| SMTP["SMTP server"]
 ```
@@ -99,6 +106,7 @@ flowchart LR
 ### Requirements
 
 - [Node.js](https://nodejs.org) 20.19 or newer, with npm
+- [Python](https://python.org) 3.11 or newer, for the compatibility and fraud checks
 - A MongoDB Atlas cluster, or any MongoDB replica set (transactions do not work on a standalone server)
 
 ### 1. Configure the backend
@@ -143,6 +151,19 @@ npm run dev
 
 Open the address Vite prints, normally `http://localhost:5173`. If that port is busy, Vite uses another one.
 
+### 4. Start the AI service
+
+In a third terminal, from the project folder (Windows PowerShell):
+
+```powershell
+cd ai-services
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python -m uvicorn app.main:app --port 8000
+```
+
+On macOS or Linux, use `.venv/bin/` in place of `.venv\Scripts\`. Without this service the app still runs: compatibility shows the seller's list, and new or changed listings are held for review.
+
 ### Commands
 
 | Folder | Command | Purpose |
@@ -152,6 +173,7 @@ Open the address Vite prints, normally `http://localhost:5173`. If that port is 
 | `backend` | `npm run seed` | Load demo data into an empty database |
 | `backend` | `npm run seed -- --reset` | **Delete the app's data** and load the demo data again |
 | `backend` | `npm test` | Run the API tests |
+| `ai-services` | `python -m pytest` | Run the AI service tests (inside its virtual environment) |
 | `frontend` | `npm run dev` | Start the development server |
 | `frontend` | `npm run build` | Build for production into `frontend/dist` |
 | `frontend` | `npm run preview` | Preview the production build |
@@ -167,7 +189,8 @@ Open the address Vite prints, normally `http://localhost:5173`. If that port is 
 | `PORT` | No | `5000` | API port |
 | `NODE_ENV` | No | | `production` enables secure cookies and hides on-screen email links |
 | `CLIENT_ORIGIN` | No | `http://localhost:5173` | Frontend address used in email links |
-| `NEW_LISTING_POLICY` | No | `hold` | `hold` waits for approval, `publish` goes live at once |
+| `AI_SERVICE_URL` | No | `http://127.0.0.1:8000` | Address of the Python service |
+| `NEW_LISTING_POLICY` | No | `auto` | `auto` follows the fraud risk level, `hold` sends every listing for approval |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | No | | Email delivery |
 | `DNS_SERVERS` | No | | Comma-separated DNS servers for this app only |
 
@@ -200,8 +223,9 @@ Without SMTP settings, development mode shows the email verification and passwor
 **Listings**
 
 - New parts need at least 1 photo; used and refurbished parts need at least 3. Up to 8 JPG or PNG photos of 5 MB each.
-- With the default policy, new listings and content changes wait for administrator approval. Changing only price, stock or fitment keeps a live listing live.
-- Rejected or removed listings need approval again, even when `NEW_LISTING_POLICY=publish`.
+- New listings, and changes to price, photos or text, are screened for fraud. High-risk listings, and any that cannot be screened, wait for an administrator.
+- Changing only stock, warranty or fitment does not repeat the check.
+- A rejected or removed listing always needs approval again.
 
 **Orders**
 
@@ -230,12 +254,13 @@ All paths start with `/api/v1`. Errors have the shape `{ "code", "message", "det
 | Profile | `PATCH /users/me`, `POST /users/me/seller`, `PATCH /users/me/role` |
 | Garage | `POST /garage/vehicles`, `PATCH` and `DELETE /garage/vehicles/:id`, `POST /garage/vehicle-requests` |
 | Notifications | `POST /notifications/:id/read`, `/notifications/read-all` |
+| Compatibility | `POST /compatibility/check`, `POST /compatibility/validate` |
 | Listings | `GET /listings`, `GET /listings/:id`, `POST /listings`, `PATCH` and `DELETE /listings/:id`, `POST /listings/:id/{pause,reactivate,resubmit}`, `POST /listings/images` |
 | Cart and payment | `PUT /cart`, `POST /payments/sessions`, `POST /payments/:id/confirm` |
 | Orders and reviews | `POST /orders`, `PATCH /orders/:id/status`, `POST /reviews`, `PATCH /reviews/:id` |
 | Wishlist | `POST /wishlist/toggle`, `PATCH /wishlist/:id` |
 | Part requests | `POST /requests`, `POST /requests/:id/offers`, `POST /requests/:id/close` |
-| Administration | `PATCH /admin/users/:id/status`, `PATCH /admin/users/:id/roles`, `POST /admin/listings/:id/moderate`, `POST /admin/vehicle-requests/:id/resolve` |
+| Administration | `PATCH /admin/users/:id/status`, `PATCH /admin/users/:id/roles`, `POST /admin/listings/:id/moderate`, `POST /admin/vehicle-requests/:id/resolve`, `GET /admin/ai-health` |
 | Catalogue (admin) | `POST`, `PUT /:id` and `DELETE /:id` under `/admin/vehicle-models`, `/admin/categories`, `/admin/brands`, `/admin/fitments` |
 
 `GET /listings` returns 20 results per page and accepts `q`, `category`, `brand`, `condition`, `minPrice`, `maxPrice`, `warranty`, `make`, `model`, `year`, `sort` (`newest`, `price_asc`, `price_desc`) and `page`.
@@ -247,12 +272,13 @@ cd backend
 npm test
 ```
 
-The tests use your configured cluster but a **separate database named `smartautos_test`**, which is wiped on every run. They cover registration and verification, account lockout, access control, competing orders for the last item, payment enforcement, search results and listing approval.
+The tests use your configured cluster but a **separate database named `smartautos_test`**, which is wiped on every run. They cover registration and verification, account lockout, access control, competing orders for the last item, payment enforcement, search results, and the fallbacks when the AI service is down.
 
 ## Project structure
 
 ```
 smartAutos/
+├── ai-services/           Python rules for compatibility and fraud, with tests
 ├── frontend/
 │   └── src/
 │       ├── components/    Reusable UI
@@ -299,14 +325,14 @@ smartAutos/
 
 **Current limitations**
 
-- The AI features are not implemented (see [AI features](#ai-features)).
+- Compatibility and fraud checks are rule-based, and the other AI features are not implemented (see [above](#automated-checks-and-ai-features)).
 - Online payment is simulated.
 - Photos are stored on the server's disk, so a hosted deployment needs persistent storage.
 - No production deployment configuration is included.
 
 **Planned next**
 
-1. AI services for compatibility, condition, price, fraud, advice and comparison
+1. Condition analysis, price estimation, advice and comparison services, and trained models
 2. A real payment gateway
 3. Cloud image storage and deployment
 4. Broader automated tests, including the frontend

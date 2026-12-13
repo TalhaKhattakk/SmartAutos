@@ -8,6 +8,7 @@ import adminRoutes from './modules/admin.routes.js';
 import assistanceRoutes from './modules/assistance.routes.js';
 import authRoutes from './modules/auth.routes.js';
 import bootstrapRoutes from './modules/bootstrap.routes.js';
+import compatibilityRoutes from './modules/compatibility.routes.js';
 import commerceRoutes from './modules/commerce.routes.js';
 import listingRoutes from './modules/listings.routes.js';
 
@@ -22,6 +23,7 @@ export function createApp() {
   app.get('/api/v1/health', (_req, res) => res.json({ ok: true }));
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/listings', listingRoutes);
+  app.use('/api/v1/compatibility', compatibilityRoutes);
   app.use('/api/v1/admin', adminRoutes);
   app.use('/api/v1', bootstrapRoutes, accountRoutes, commerceRoutes, assistanceRoutes);
 

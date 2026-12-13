@@ -88,7 +88,7 @@ export async function seedDatabase({ rounds = 12 } = {}) {
   await ReviewFlag.create(
     listings
       .filter((l) => l.status === 'Held for review')
-      .map((l) => ({ listingId: l._id, reasons: ['Awaiting manual review. Automatic fraud detection is coming soon.'] }))
+      .map((l) => ({ listingId: l._id, reasons: ['Awaiting review by an administrator.'] }))
   );
   await Notification.create(
     data.INITIAL_NOTIFICATIONS.map((n) => ({ ...rename(n), message: n.message.replace(/ \(Demo[^)]*\)/g, '') }))

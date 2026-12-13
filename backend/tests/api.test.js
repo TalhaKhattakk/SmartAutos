@@ -6,6 +6,9 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.NODE_ENV = 'test';
+// Point at a closed port so the tests cover what happens when the AI service is down.
+process.env.AI_SERVICE_URL = 'http://127.0.0.1:9';
+process.env.NEW_LISTING_POLICY = 'auto';
 
 const { default: mongoose } = await import('mongoose');
 const { assertEnv, env } = await import('../src/config/env.js');
@@ -135,5 +138,25 @@ describe('listings', () => {
 
     const submitted = await seller('PATCH', `/listings/${saved.body.listing.id}`, { ...draft, isDraft: false });
     assert.equal(submitted.status, 400, 'a new part needs a photo');
+  });
+
+  test('compatibility reports that it is unavailable when the AI service is down', async () => {
+    const res = await client()('POST', '/compatibility/check', {
+      listingId: 'lst-101',
+      vehicle: { make: 'Toyota', model: 'Corolla', year: 2018 },
+    });
+    assert.equal(res.status, 503);
+    assert.equal(res.body.code, 'AI_UNAVAILABLE');
+  });
+
+  test('a listing is held when the fraud check cannot run', async () => {
+    const seller = await signIn('seller@smartautos.demo');
+    const current = (await client()('GET', '/listings/lst-101')).body;
+    const fields = ['title', 'category', 'brand', 'partNumber', 'oemNumbers', 'condition', 'stock', 'warrantyMonths', 'description', 'images', 'universal', 'declaredFitments'];
+    const body = { ...Object.fromEntries(fields.map((k) => [k, current[k]])), price: current.price - 100 };
+    // Demo illustrations count as images the seller already owns.
+    const res = await seller('PATCH', '/listings/lst-101', body);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.listing.status, 'Held for review');
   });
 });

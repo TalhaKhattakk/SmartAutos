@@ -12,7 +12,9 @@ export const env = {
   mongoUri: process.env.MONGODB_URI || '',
   jwtSecret: process.env.JWT_SECRET || '',
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
-  newListingPolicy: process.env.NEW_LISTING_POLICY === 'publish' ? 'publish' : 'hold',
+  // 'auto' follows the fraud risk level; 'hold' makes every new or changed listing wait for an administrator.
+  newListingPolicy: process.env.NEW_LISTING_POLICY === 'hold' ? 'hold' : 'auto',
+  aiServiceUrl: (process.env.AI_SERVICE_URL || 'http://127.0.0.1:8000').replace(/\/$/, ''),
   uploadDir: path.join(rootDir, 'uploads'),
   smtp: {
     host: process.env.SMTP_HOST || '',

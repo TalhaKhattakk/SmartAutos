@@ -12,10 +12,11 @@ import {
 } from 'lucide-react';
 import { SellerLayout } from '../../layouts/SellerLayout';
 import { useApp } from '../../hooks/useApp';
-import { conditionExample, fraudExample, priceExample } from '../../components/AiExamples';
+import { conditionExample, priceExample } from '../../components/AiExamples';
 import { PartImage } from '../../components/PartImage';
 import { ConditionBadge, StatusBadge } from '../../components/Badges';
 import { ComingSoon } from '../../components/ComingSoon';
+import { FitmentWarnings } from '../../components/FitmentWarnings';
 import { validateListingImageFile } from '../../utils/validators';
 import { formatPKR } from '../../utils/formatters';
 
@@ -602,12 +603,17 @@ export function SellerListingFormPage() {
                 </div>
               </div>
 
-              <ComingSoon
-                title="AI Fraud Check"
-                description="Will screen your listing before it goes live. For now, an administrator approves it."
-                action="Run Fraud Check"
-                example={fraudExample}
+              <FitmentWarnings
+                partNumber={form.partNumber.trim()}
+                oemNumbers={form.oemNumbersText.split(',').map((s) => s.trim()).filter(Boolean)}
+                universal={form.universal}
+                declaredFitments={form.universal ? [] : declaredFitments.map(({ make, model, yearFrom, yearTo, variant }) => ({ make, model, yearFrom, yearTo, variant }))}
               />
+
+              <p className="text-xs text-[#64748B]">
+                When you submit, your listing is checked for copied photos, risky wording and unusual prices. Some listings wait for an
+                administrator before buyers can see them.
+              </p>
 
             </div>
           )}

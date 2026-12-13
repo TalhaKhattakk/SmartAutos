@@ -8,14 +8,6 @@ const Row = ({ label, value }) => (
   </div>
 );
 
-export const compatibilityExample = (
-  <>
-    <Row label="Result" value="Compatible" />
-    <Row label="Your car" value="Toyota Corolla 2018 GLi" />
-    <Row label="Matched by" value="Part number and fitment catalogue" />
-  </>
-);
-
 export const conditionExample = (
   <>
     <Row label="Overall grade" value="Good" />
@@ -34,15 +26,6 @@ export const priceExample = (
   </>
 );
 
-export const fraudExample = (
-  <>
-    <Row label="Risk level" value="Low (12%)" />
-    <Row label="Duplicate photos" value="None found" />
-    <Row label="Description" value="No warning signs" />
-    <Row label="Price" value="Within normal range" />
-  </>
-);
-
 
 export const comparisonExample = (
   <p>
@@ -51,13 +34,3 @@ export const comparisonExample = (
   </p>
 );
 
-export const monitoringExample = (
-  <>
-    <Row label="Compatibility Checker" value="Online · 240 ms" />
-    <Row label="Condition Analyzer" value="Online · 1.8 s" />
-    <Row label="Price Estimator" value="Online · 310 ms" />
-    <Row label="Fraud Detection" value="Slow · 4.2 s" />
-    <Row label="Maintenance Advisor" value="Online · 2.1 s" />
-    <Row label="Comparison Summarizer" value="Offline" />
-  </>
-);

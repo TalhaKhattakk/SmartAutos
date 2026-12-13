@@ -55,7 +55,13 @@ export const assistanceApi = {
   closeRequest: (id) => api.post(`/requests/${id}/close`),
 };
 
+export const aiApi = {
+  checkCompatibility: (body) => api.post('/compatibility/check', body),
+  validateFitment: (body) => api.post('/compatibility/validate', body),
+};
+
 export const adminApi = {
+  aiHealth: () => api.get('/admin/ai-health'),
   updateUserStatus: (id, body) => api.patch(`/admin/users/${id}/status`, body),
   updateUserRoles: (id, body) => api.patch(`/admin/users/${id}/roles`, body),
   moderateListing: (id, body) => api.post(`/admin/listings/${id}/moderate`, body),
