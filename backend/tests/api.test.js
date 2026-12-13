@@ -1,0 +1,139 @@
+/**
+ * End-to-end API tests. They use the cluster in MONGODB_URI but a separate
+ * database (smartautos_test), which is wiped on every run.
+ */
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+process.env.NODE_ENV = 'test';
+
+const { default: mongoose } = await import('mongoose');
+const { assertEnv, env } = await import('../src/config/env.js');
+const { createApp } = await import('../src/app.js');
+const { seedDatabase, DEMO_PASSWORD } = await import('../scripts/seed.js');
+
+const TEST_DB = 'smartautos_test';
+let server;
+let base;
+
+/** A tiny browser: remembers the session cookie between calls. */
+function client() {
+  let cookie = '';
+  return async (method, path, body) => {
+    const res = await fetch(`${base}${path}`, {
+      method,
+      headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const set = res.headers.get('set-cookie');
+    if (set) cookie = set.split(';')[0];
+    return { status: res.status, body: await res.json() };
+  };
+}
+
+async function signIn(address) {
+  const call = client();
+  const res = await call('POST', '/auth/login', { email: address, password: DEMO_PASSWORD });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  return call;
+}
+
+const address = { recipientName: 'Test Buyer', phone: '03001234567', address: 'House 1, Street 2', city: 'Lahore' };
+
+before(async () => {
+  assertEnv();
+  await mongoose.connect(env.mongoUri, { dbName: TEST_DB, serverSelectionTimeoutMS: 15000 });
+  assert.equal(mongoose.connection.db.databaseName, TEST_DB);
+  await mongoose.connection.db.dropDatabase();
+  await Promise.all(Object.values(mongoose.models).map((m) => m.createCollection().then(() => m.createIndexes())));
+  await seedDatabase({ rounds: 4 });
+  server = createApp().listen(0);
+  base = `http://127.0.0.1:${server.address().port}/api/v1`;
+});
+
+after(async () => {
+  server?.close();
+  await mongoose.disconnect();
+});
+
+describe('accounts', () => {
+  test('register, verify, then sign in', async () => {
+    const call = client();
+    const account = { name: 'New Person', email: 'new.person@example.com', password: 'Str0ngPass1' };
+    const registered = await call('POST', '/auth/register', account);
+    assert.equal(registered.status, 202);
+
+    const early = await call('POST', '/auth/login', { email: account.email, password: account.password });
+    assert.equal(early.body.code, 'UNVERIFIED');
+
+    const verified = await call('POST', '/auth/verify-email', { email: account.email, token: registered.body.devToken });
+    assert.equal(verified.status, 200);
+    const login = await call('POST', '/auth/login', { email: account.email, password: account.password });
+    assert.equal(login.status, 200);
+    assert.equal(login.body.user.passwordHash, undefined);
+  });
+
+  test('locks after five wrong passwords', async () => {
+    const call = client();
+    let res;
+    for (let i = 0; i < 5; i += 1) {
+      res = await call('POST', '/auth/login', { email: 'motormart@smartautos.demo', password: 'Wrong1234' });
+    }
+    assert.equal(res.status, 423);
+  });
+
+  test('a buyer cannot use administrator routes, and visitors see no private data', async () => {
+    const buyer = await signIn('buyer@smartautos.demo');
+    assert.equal((await buyer('PATCH', '/admin/users/usr-seller-1/status', { status: 'Suspended', reason: 'test' })).status, 403);
+
+    const visitor = await client()('GET', '/bootstrap');
+    assert.equal(visitor.status, 200);
+    assert.deepEqual(visitor.body.orders ?? [], []);
+    assert.doesNotMatch(JSON.stringify(visitor.body), /passwordHash|buyer@smartautos\.demo/);
+  });
+});
+
+describe('orders', () => {
+  test('two buyers cannot both take the last unit', async () => {
+    const { default: listings } = { default: mongoose.model('Listing') };
+    await listings.updateOne({ _id: 'lst-101' }, { stock: 1 });
+    const { price } = await listings.findById('lst-101');
+    const buyers = [await signIn('buyer@smartautos.demo'), await signIn('dual@smartautos.demo')];
+    const order = { items: [{ listingId: 'lst-101', quantity: 1, priceSnapshot: price }], paymentMethod: 'Cash on Delivery', deliveryAddress: address };
+
+    const results = await Promise.all(buyers.map((buyer) => buyer('POST', '/orders', order)));
+    assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+    assert.equal((await listings.findById('lst-101')).stock, 0);
+  });
+
+  test('online payment must be completed first', async () => {
+    const buyer = await signIn('buyer@smartautos.demo');
+    const { price } = await mongoose.model('Listing').findById('lst-102');
+    const res = await buyer('POST', '/orders', {
+      items: [{ listingId: 'lst-102', quantity: 1, priceSnapshot: price }],
+      paymentMethod: 'Online Payment (Sandbox)',
+      deliveryAddress: address,
+    });
+    assert.equal(res.status, 402);
+  });
+});
+
+describe('listings', () => {
+  test('search returns only published, in-stock parts', async () => {
+    const res = await client()('GET', '/listings');
+    assert.equal(res.status, 200);
+    assert.ok(res.body.items.length > 0 && res.body.items.length <= 20);
+    assert.ok(res.body.items.every((l) => l.status === 'Published' && l.stock > 0));
+  });
+
+  test('a new listing waits for an administrator', async () => {
+    const seller = await signIn('seller@smartautos.demo');
+    const draft = { title: 'Test brake pad set', category: 'Brakes', brand: 'Toyota', condition: 'New', price: 4500, stock: 3, isDraft: true };
+    const saved = await seller('POST', '/listings', draft);
+    assert.equal(saved.status, 201, JSON.stringify(saved.body));
+    assert.equal(saved.body.listing.status, 'Draft');
+
+    const submitted = await seller('PATCH', `/listings/${saved.body.listing.id}`, { ...draft, isDraft: false });
+    assert.equal(submitted.status, 400, 'a new part needs a photo');
+  });
+});
