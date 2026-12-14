@@ -52,13 +52,15 @@ def distance(a, b):
     return bin(int(a, 16) ^ int(b, 16)).count("1")
 
 
-def _duplicate_reasons(seller_id, hashes, other_images):
-    matches = {
-        other["listingId"]
-        for mine in hashes
-        for other in other_images
-        if other["sellerId"] != seller_id and distance(mine, other["hash"]) <= DUPLICATE_DISTANCE
-    }
+def _duplicate_reasons(seller_id, hashes, other_images, times=()):
+    """Flags only a photo another seller had first, so a later copy never counts against the original."""
+    matches = set()
+    for index, mine in enumerate(hashes):
+        added = times[index] if index < len(times) else None
+        for other in other_images:
+            later = added is not None and other.get("addedAt") is not None and other["addedAt"] > added
+            if other["sellerId"] != seller_id and not later and distance(mine, other["hash"]) <= DUPLICATE_DISTANCE:
+                matches.add(other["listingId"])
     if not matches:
         return []
     return [("High", f'Photo matches another seller\'s listing ({", ".join(sorted(matches))})')]
@@ -96,10 +98,10 @@ def _price_reasons(price, comparable_prices):
     return typical, []
 
 
-def score(listing, seller_id, image_hashes, other_images, comparable_prices, brands):
+def score(listing, seller_id, image_hashes, other_images, comparable_prices, brands, image_times=()):
     typical, price_reasons = _price_reasons(listing["price"], comparable_prices)
     reasons = [
-        *_duplicate_reasons(seller_id, image_hashes, other_images),
+        *_duplicate_reasons(seller_id, image_hashes, other_images, image_times),
         *_text_reasons(listing, brands),
         *price_reasons,
     ]

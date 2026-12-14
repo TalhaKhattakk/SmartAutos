@@ -17,8 +17,9 @@ const schema = createSchema('lst', {
   warrantyMonths: { type: Number, default: 0, min: 0 },
   description: { type: String, default: '' },
   specs: { type: Map, of: String, default: {} },
+  // addedAt: when the photo was first submitted, which decides who had a copied photo first.
   // hash: perceptual hash for duplicate detection. Unset = not computed yet, '' = cannot be compared.
-  images: [new mongoose.Schema({ id: String, url: String, hash: String }, { _id: false })],
+  images: [new mongoose.Schema({ id: String, url: String, hash: String, addedAt: Date }, { _id: false })],
   universal: { type: Boolean, default: false },
   declaredFitments: [
     new mongoose.Schema(

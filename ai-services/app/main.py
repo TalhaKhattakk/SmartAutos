@@ -56,12 +56,14 @@ class OtherImage(BaseModel):
     hash: str
     listingId: str
     sellerId: str
+    addedAt: float | None = None
 
 
 class FraudRequest(BaseModel):
     listing: Listing
     sellerId: str
     imageHashes: list[str] = []
+    imageTimes: list[float] = []  # when each photo in imageHashes was first submitted
     otherImages: list[OtherImage] = []
     comparablePrices: list[float] = []
     brands: list[str] = []
@@ -97,5 +99,5 @@ def score_listing(body: FraudRequest):
     data = body.model_dump()
     return fraud.score(
         data["listing"], data["sellerId"], data["imageHashes"],
-        data["otherImages"], data["comparablePrices"], data["brands"],
+        data["otherImages"], data["comparablePrices"], data["brands"], data["imageTimes"],
     )

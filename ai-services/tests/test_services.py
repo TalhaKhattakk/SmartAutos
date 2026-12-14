@@ -79,6 +79,13 @@ def test_recompressed_copy_of_another_sellers_photo_is_high_risk():
     assert score(imageHashes=[hash_of(photo(60))], otherImages=other)["riskLevel"] == "Low"
 
 
+def test_a_later_copy_does_not_count_against_the_original():
+    mine = hash_of(photo(0))
+    copy = {"hash": mine, "listingId": "lst-9", "sellerId": "them", "addedAt": 2000}
+    assert score(imageHashes=[mine], imageTimes=[1000], otherImages=[copy])["riskLevel"] == "Low"
+    assert score(imageHashes=[mine], imageTimes=[3000], otherImages=[copy])["riskLevel"] == "High"
+
+
 def test_blank_or_broken_images_are_not_compared():
     buffer = io.BytesIO()
     Image.new("RGB", (50, 50), "white").save(buffer, "PNG")

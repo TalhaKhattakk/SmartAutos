@@ -6,6 +6,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { Listing } from '../models/Listing.js';
+import { isSuspended, suspendedSellerIds } from '../models/User.js';
 import { Order } from '../models/commerce.js';
 import { WishlistItem } from '../models/assistance.js';
 import { ReviewFlag } from '../models/platform.js';
@@ -139,8 +140,8 @@ async function saveListing(req, res, existing) {
   const screen = !isDraft && needsScreening(existing, data);
 
   const listing = existing || new Listing({ sellerId: req.user._id });
-  const hashes = new Map(Array.from(existing?.images || [], (i) => [i.url, i.hash]));
-  listing.set({ ...fields, images: fields.images.map((i) => ({ ...i, hash: hashes.get(i.url) })) });
+  const kept = new Map(Array.from(existing?.images || [], (i) => [i.url, { hash: i.hash, addedAt: i.addedAt }]));
+  listing.set({ ...fields, images: fields.images.map((i) => ({ ...i, ...kept.get(i.url) })) });
 
   let outcome = null;
   if (isDraft) listing.status = 'Draft';
@@ -191,7 +192,7 @@ router.get(
       }),
       req.query
     );
-    const filter = { status: 'Published', stock: { $gt: 0 } };
+    const filter = { status: 'Published', stock: { $gt: 0 }, sellerId: { $nin: await suspendedSellerIds() } };
     if (q.category) filter.category = q.category;
     if (q.brand) filter.brand = q.brand;
     if (q.condition) filter.condition = q.condition;
@@ -227,7 +228,8 @@ router.get(
   wrap(optionalAuth, async (req, res) => {
     const listing = await Listing.findById(req.params.id);
     const mayPreview = req.user && (req.user.roles.includes('administrator') || listing?.sellerId === req.user._id);
-    if (!listing || (listing.status !== 'Published' && !mayPreview)) throw notFound('Listing unavailable.');
+    const onSale = listing?.status === 'Published' && !(await isSuspended(listing.sellerId));
+    if (!listing || (!onSale && !mayPreview)) throw notFound('Listing unavailable.');
     res.json(listing);
   })
 );

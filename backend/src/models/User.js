@@ -53,3 +53,7 @@ schema.set('toJSON', {
 });
 
 export const User = mongoose.model('User', schema);
+
+/** A suspended seller's parts stay in the database but are not shown to the public. */
+export const suspendedSellerIds = () => User.distinct('_id', { status: 'Suspended' });
+export const isSuspended = async (userId) => Boolean(await User.exists({ _id: userId, status: 'Suspended' }));

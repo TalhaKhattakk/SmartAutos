@@ -18,7 +18,7 @@ async function hashImage(url, signal) {
 
 /** Photos of other sellers' submitted listings, hashing any that were uploaded before this check existed. */
 async function otherSellerImages(sellerId, signal) {
-  const listings = await Listing.find({ sellerId: { $ne: sellerId }, status: { $ne: 'Draft' } }, 'sellerId images').lean();
+  const listings = await Listing.find({ sellerId: { $ne: sellerId }, status: { $ne: 'Draft' } }, 'sellerId images createdAt').lean();
   const found = [];
   for (const listing of listings) {
     for (const image of listing.images || []) {
@@ -27,7 +27,8 @@ async function otherSellerImages(sellerId, signal) {
         hash = await hashImage(image.url, signal);
         await Listing.updateOne({ _id: listing._id, 'images.url': image.url }, { $set: { 'images.$.hash': hash } });
       }
-      if (hash) found.push({ hash, listingId: listing._id, sellerId: listing.sellerId });
+      const addedAt = (image.addedAt || listing.createdAt).getTime();
+      if (hash) found.push({ hash, addedAt, listingId: listing._id, sellerId: listing.sellerId });
     }
   }
   return found;
@@ -49,6 +50,10 @@ async function comparablePrices(listing) {
 export async function screenListing(listing) {
   const started = Date.now();
   const signal = AbortSignal.timeout(TIMEOUT_MS);
+  // Stamped before anything can fail. A photo hashed before this field existed dates from its listing.
+  for (const image of listing.images) {
+    image.addedAt ||= image.hash === undefined || image.hash === null ? new Date() : listing.createdAt;
+  }
   try {
     for (const image of listing.images) {
       if (image.hash === undefined || image.hash === null) image.hash = await hashImage(image.url, signal);
@@ -64,7 +69,8 @@ export async function screenListing(listing) {
       {
         listing: { title, description, category, brand, price },
         sellerId: listing.sellerId,
-        imageHashes: listing.images.map((i) => i.hash).filter(Boolean),
+        imageHashes: listing.images.filter((i) => i.hash).map((i) => i.hash),
+        imageTimes: listing.images.filter((i) => i.hash).map((i) => i.addedAt.getTime()),
         otherImages,
         comparablePrices: prices,
         brands,

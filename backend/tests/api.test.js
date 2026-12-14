@@ -230,3 +230,27 @@ describe('wishlist alerts', () => {
     assert.equal(await alerts('Back in Stock'), 1);
   });
 });
+
+describe('suspended sellers', () => {
+  test('their parts are not shown to the public', async () => {
+    const admin = await signIn('admin@smartautos.demo');
+    const listing = await mongoose.model('Listing').create({
+      sellerId: 'usr-seller-1', title: 'Suspension test grille', category: 'Body Parts', brand: 'Toyota',
+      condition: 'New', price: 3000, stock: 2, status: 'Published',
+    });
+    const visitor = client();
+    const search = async () => (await visitor('GET', '/listings?q=Suspension%20test%20grille')).body.items.length;
+    const setStatus = (status) => admin('PATCH', '/admin/users/usr-seller-1/status', { status, reason: 'Checked by the test' });
+    assert.equal(await search(), 1);
+
+    assert.equal((await setStatus('Suspended')).status, 200);
+    assert.equal(await search(), 0);
+    assert.equal((await visitor('GET', `/listings/${listing.id}`)).status, 404);
+    const check = await visitor('POST', '/compatibility/check', { listingId: listing.id, vehicle: { make: 'Toyota', model: 'Corolla', year: 2018 } });
+    assert.equal(check.status, 404);
+    assert.equal((await admin('GET', `/listings/${listing.id}`)).status, 200, 'an administrator can still review it');
+
+    assert.equal((await setStatus('Active')).status, 200);
+    assert.equal(await search(), 1);
+  });
+});

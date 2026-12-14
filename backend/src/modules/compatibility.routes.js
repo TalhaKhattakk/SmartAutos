@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { Listing } from '../models/Listing.js';
+import { isSuspended } from '../models/User.js';
 import { Fitment } from '../models/catalogue.js';
 import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js';
 import { limiter, parse, wrap } from '../middleware/http.js';
@@ -38,7 +39,8 @@ router.post(
     );
     const listing = await Listing.findById(listingId).lean();
     const mayPreview = req.user && (req.user.roles.includes('administrator') || listing?.sellerId === req.user._id);
-    if (!listing || (listing.status !== 'Published' && !mayPreview)) throw notFound('Listing unavailable.');
+    const onSale = listing?.status === 'Published' && !(await isSuspended(listing.sellerId));
+    if (!listing || (!onSale && !mayPreview)) throw notFound('Listing unavailable.');
 
     const started = Date.now();
     const part = { partNumber: listing.partNumber || '', oemNumbers: listing.oemNumbers || [] };
